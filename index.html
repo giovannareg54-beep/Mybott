@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Ultra - Vanilla Edition</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Custom scrollbar and animations */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 10px; }
+        
+        .typing-dot {
+            width: 4px; height: 4px; border-radius: 50%;
+            background: #a1a1aa; animation: blink 1.4s infinite both;
+        }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink { 0%, 80%, 100% { opacity: 0; } 40% { opacity: 1; } }
+
+        /* Markdown Styling override since we aren't using the Typography Plugin */
+        .markdown-content h1 { font-size: 1.5rem; font-weight: bold; margin-bottom: 1rem; }
+        .markdown-content p { margin-bottom: 1rem; line-height: 1.6; }
+        .markdown-content pre { 
+            background: #18181b; border: 1px solid #3f3f46; 
+            padding: 1rem; border-radius: 0.75rem; overflow-x: auto; margin: 1rem 0;
+        }
+        .markdown-content code { color: #818cf8; font-family: monospace; }
+        .markdown-content ul { list-style-type: disc; margin-left: 1.5rem; margin-bottom: 1rem; }
+    </style>
+</head>
+<body class="bg-[#0e0e10] text-zinc-100 h-screen flex flex-col overflow-hidden">
+
+    <nav class="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-[#0e0e10]/80 backdrop-blur-md">
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-indigo-600 rounded-lg">
+                <i data-lucide="bot" class="w-5 h-5 text-white"></i>
+            </div>
+            <span class="font-semibold text-lg tracking-tight">Gemini <span class="text-zinc-500">Clone</span></span>
+        </div>
+        <div class="flex items-center gap-4">
+            <input type="password" id="apiKey" placeholder="Enter Gemini API Key" 
+                   class="bg-zinc-900 border border-zinc-700 rounded-full px-4 py-1.5 text-sm focus:ring-2 ring-indigo-500 transition-all outline-none w-40 md:w-64">
+        </div>
+    </nav>
+
+    <main id="chatContainer" class="flex-1 overflow-y-auto px-4 py-8 md:px-[20%] space-y-8">
+        <div id="welcomeScreen" class="flex flex-col items-center justify-center h-full text-center space-y-6">
+            <div class="relative">
+                <div class="absolute -inset-1 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full blur opacity-40"></div>
+                <div class="relative bg-zinc-900 rounded-full p-4">
+                    <i data-lucide="sparkles" class="w-10 h-10 text-indigo-400"></i>
+                </div>
+            </div>
+            <div>
+                <h2 class="text-3xl font-bold mb-2">Hello, World</h2>
+                <p class="text-zinc-400">Paste your API key above to start building.</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="p-4 md:p-8 bg-gradient-to-t from-[#0e0e10] via-[#0e0e10] to-transparent">
+        <div class="max-w-4xl mx-auto relative group">
+            <textarea id="userInput" rows="1" 
+                      placeholder="Message Gemini..."
+                      class="w-full bg-zinc-900 border border-zinc-700 rounded-[24px] py-4 pl-6 pr-14 focus:border-zinc-500 focus:ring-1 ring-zinc-500 outline-none transition-all resize-none text-lg"></textarea>
+            
+            <button id="sendBtn" class="absolute right-3 bottom-[10px] p-2.5 bg-indigo-600 text-white rounded-full hover:bg-indigo-500 disabled:opacity-30 disabled:hover:bg-indigo-600 transition-all">
+                <i data-lucide="arrow-up" class="w-5 h-5"></i>
+            </button>
+        </div>
+        <p class="text-center text-[10px] text-zinc-600 mt-4 tracking-wider uppercase">Powered by Google Gemini API • No Build Tools Version</p>
+    </footer>
+
+    <script>
+        const chatContainer = document.getElementById('chatContainer');
+        const userInput = document.getElementById('userInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const apiKeyInput = document.getElementById('apiKey');
+        const welcomeScreen = document.getElementById('welcomeScreen');
+
+        // Initialize Lucide Icons on load
+        lucide.createIcons();
+
+        // Handle Textarea Auto-resize
+        userInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = (this.scrollHeight) + 'px';
+        });
+
+        // Message Appender Component
+        function createMessageElement(role) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex gap-4 ${role === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2 duration-300`;
+            
+            const content = role === 'user' 
+                ? `<div class="bg-zinc-800 px-5 py-3 rounded-[24px] max-w-[85%] text-zinc-100">${userInput.value}</div>`
+                : `<div class="flex gap-4 max-w-[90%]">
+                    <div class="w-8 h-8 rounded-full bg-indigo-600 flex items-center justify-center shrink-0 mt-1">
+                        <i data-lucide="bot" class="w-4 h-4 text-white"></i>
+                    </div>
+                    <div class="markdown-content pt-2 text-zinc-200 overflow-hidden">
+                        <div class="flex gap-1 py-3" id="loading-dots">
+                            <div class="typing-dot"></div>
+                            <div class="typing-dot"></div>
+                            <div class="typing-dot"></div>
+                        </div>
+                    </div>
+                   </div>`;
+
+            wrapper.innerHTML = content;
+            chatContainer.appendChild(wrapper);
+            lucide.createIcons(); // Re-render bot icon
+            return wrapper.querySelector('.markdown-content');
+        }
+
+        async function handleChat() {
+            const prompt = userInput.value.trim();
+            const key = apiKeyInput.value.trim();
+
+            if (!prompt) return;
+            if (!key) {
+                alert("Missing API Key! Please paste your Google Gemini API key in the top bar.");
+                return;
+            }
+
+            // UI Reset
+            if (welcomeScreen) welcomeScreen.style.display = 'none';
+            createMessageElement('user');
+            const aiResponseBox = createMessageElement('ai');
+            
+            const currentPrompt = prompt;
+            userInput.value = '';
+            userInput.style.height = 'auto';
+            chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${key}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: currentPrompt }] }]
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.error) throw new Error(data.error.message);
+
+                const aiText = data.candidates[0].content.parts[0].text;
+                
+                // Use Marked.js to parse markdown
+                aiResponseBox.innerHTML = marked.parse(aiText);
+
+            } catch (error) {
+                aiResponseBox.innerHTML = `<span class="text-red-400 flex items-center gap-2">
+                    <i data-lucide="alert-circle" class="w-4 h-4"></i> 
+                    Error: ${error.message}
+                </span>`;
+                lucide.createIcons();
+            }
+
+            chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+        }
+
+        // Event Listeners
+        sendBtn.addEventListener('click', handleChat);
+        
+        userInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleChat();
+            }
+        });
+    </script>
+</body>
+</html
